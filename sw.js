@@ -1,5 +1,5 @@
 const root = new URL(self.registration.scope);
-const cacheName = `xiaojia-ledger-single-family-2:${root.pathname}`;
+const cacheName = `xiaojia-ledger-single-family-3:${root.pathname}`;
 const configFile = new URL('sync-config.js', root).href;
 const files = ['./', 'styles.css', 'app.js', 'ledger.js', 'family.js', 'sync-config.js', 'manifest.webmanifest',
   'icon-180.png', 'icon-192.png', 'icon-512.png', 'category-icons.png'].map(file => new URL(file, root).href);

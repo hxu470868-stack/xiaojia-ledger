@@ -2,13 +2,13 @@
   'use strict';
 
   const categories = Object.freeze({
-    food: ['餐饮', 0, 'peach', '#dc927c'], groceries: ['买菜', 1, 'green', '#7aa37f'],
-    transport: ['交通', 2, 'blue', '#7aa4c3'], home: ['居家', 3, 'gold', '#cc9e66'],
-    shopping: ['购物', 4, 'pink', '#bf87ad'], health: ['健康', 5, 'rose', '#cc7b84'],
-    fun: ['娱乐', 6, 'violet', '#a18cc5'], other: ['其他', 7, 'gray', '#849a91'],
-    housing: ['住房账单', 8, 'green', '#509c8b'], snacks: ['零食账单', 9, 'peach', '#d5a253'],
-    clothing: ['服饰', 10, 'pink', '#d68fa8'], education: ['教育', 11, 'violet', '#766fac'],
-    digital: ['数码', 12, 'blue', '#658fa4'],
+    food: ['餐饮', 0, 'peach', '#efb6b9'], groceries: ['买菜', 1, 'green', '#cbd8a9'],
+    transport: ['交通', 2, 'blue', '#aed1d9'], home: ['居家', 3, 'gold', '#b7d4c2'],
+    shopping: ['购物', 4, 'pink', '#bfafd9'], health: ['健康', 5, 'rose', '#e6a6aa'],
+    fun: ['娱乐', 6, 'violet', '#f1c4aa'], other: ['其他', 7, 'gray', '#c5d1cb'],
+    housing: ['住房账单', 8, 'green', '#9cc9bd'], snacks: ['零食账单', 9, 'peach', '#f5d88f'],
+    clothing: ['服饰', 10, 'pink', '#dcb5cf'], education: ['教育', 11, 'violet', '#a7c0df'],
+    digital: ['数码', 12, 'blue', '#b5bbdf'],
   });
   const themes = Object.freeze({
     mint: ['薄荷绿', '#65a890', '#edaa9d'], peach: ['蜜桃粉', '#cf839a', '#70a799'],
@@ -16,15 +16,15 @@
   });
   const icons = Object.freeze({
     ...categories,
-    paw: ['爪印', '🐾', 'gold', '#c38b64'], cat: ['小猫', '🐱', 'peach', '#d79672'],
-    dog: ['小狗', '🐶', 'gold', '#b78a50'], rabbit: ['兔兔', '🐰', 'pink', '#c892a1'],
-    plant: ['嫩芽', '🌱', 'green', '#78a57a'], flower: ['小花', '🌷', 'pink', '#bc849b'],
-    cake: ['蛋糕', '🍰', 'rose', '#d7889a'], coffee: ['咖啡', '☕', 'gold', '#b88765'],
-    fruit: ['草莓', '🍓', 'rose', '#d47f8d'], gym: ['运动', '🏸', 'violet', '#8f86bc'],
-    travel: ['旅行', '✈️', 'blue', '#76a1c7'], gift: ['礼物', '🎁', 'peach', '#d29178'],
-    baby: ['宝宝', '🍼', 'blue', '#7da5b1'], book: ['读书', '📚', 'violet', '#9380b6'],
-    tools: ['维修', '🛠️', 'gray', '#80968f'], bill: ['账单', '🧾', 'green', '#6d9e92'],
-    moon: ['月亮', '🌙', 'gold', '#bca066'], heart: ['爱心', '💗', 'pink', '#c080a3'],
+    paw: ['爪印', '🐾', 'gold', '#dfc1a4'], cat: ['小猫', '🐱', 'peach', '#edbf9e'],
+    dog: ['小狗', '🐶', 'gold', '#ddc394'], rabbit: ['兔兔', '🐰', 'pink', '#e7bdd1'],
+    plant: ['嫩芽', '🌱', 'green', '#b5d0ab'], flower: ['小花', '🌷', 'pink', '#d4b1ca'],
+    cake: ['蛋糕', '🍰', 'rose', '#efb9c5'], coffee: ['咖啡', '☕', 'gold', '#d8b69f'],
+    fruit: ['草莓', '🍓', 'rose', '#eda8ba'], gym: ['运动', '🏸', 'violet', '#c1bbdf'],
+    travel: ['旅行', '✈️', 'blue', '#a9cde6'], gift: ['礼物', '🎁', 'peach', '#efbda9'],
+    baby: ['宝宝', '🍼', 'blue', '#b5d2dc'], book: ['读书', '📚', 'violet', '#c3b3d9'],
+    tools: ['维修', '🛠️', 'gray', '#bbc9cb'], bill: ['账单', '🧾', 'green', '#b0cfc6'],
+    moon: ['月亮', '🌙', 'gold', '#efcf92'], heart: ['爱心', '💗', 'pink', '#e2abc8'],
   });
   const starterCategories = { 'custom-pets': { name: '宠物', icon: 'paw' } };
   const defaultPayments = ['微信', '支付宝', '现金', '银行卡'];

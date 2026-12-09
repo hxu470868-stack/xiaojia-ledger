@@ -193,7 +193,7 @@ dialog::backdrop { background: #203d34a1; }
 .statement-filters select { font-size: .88rem; }
 .distribution { display: grid; justify-items: center; gap: 13px; }
 .expense-ring { width: min(137px, 100%); aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: conic-gradient(var(--slices)); }
-.expense-ring span { background: var(--white); height: 73%; width: 73%; border-radius: 50%; display: grid; align-content: center; text-align: center; padding: 5px; font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
+.expense-ring span { background: var(--white); height: 67%; width: 67%; border-radius: 50%; display: grid; align-content: center; text-align: center; padding: 5px; font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
 .expense-ring strong { display: block; font-size: .91rem; color: var(--ink); }
 .legend { display: grid; align-content: center; gap: 8px; width: 100%; }
 .legend-row { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto 3.15em; align-items: center; gap: 6px; font-size: .86rem; }

@@ -156,17 +156,17 @@
     </section>`;
   }
 
-  function entryButton(item, showDate = false) {
+  function entryButton(item, { showDate = false, showPayment = true } = {}) {
     const key = categoryKey(item);
     const info = [showDate ? dateLabel(item.date) : '', item.owner ? personName(item.owner) : '',
-      item.payment, ...(item.tags ?? [])].filter(Boolean).join(' · ');
+      showPayment ? item.payment : '', ...(item.tags ?? [])].filter(Boolean).join(' · ');
     return `<button type="button" class="entry" data-edit="${html(item.id)}" data-owner="${html(item.owner ?? '')}">
       ${categoryIcon(key)}<span class="entry-content"><span class="entry-title">${html(item.note || categoryName(key))}</span>
       <span class="entry-meta">${html(item.note ? [categoryName(key), info].filter(Boolean).join(' · ') : info)}</span></span>
       <span class="entry-money">${labelAmount(item.amount)}</span></button>`;
   }
 
-  function transactions(current) {
+  function transactions(current, options) {
     const days = new Map();
     for (const entry of current) {
       if (!days.has(entry.date)) days.set(entry.date, []);
@@ -174,7 +174,7 @@
     }
     const rows = [...days].map(([date, items]) => `<section class="card day">
       <h3 class="day-head"><span>${dateLabel(date)}</span><span>${labelAmount(items.reduce((sum, item) => sum + item.amount, 0))}</span></h3>
-      ${items.map(item => entryButton(item)).join('')}
+      ${items.map(item => entryButton(item, options)).join('')}
     </section>`).join('');
     return rows || '<section class="card empty"><strong>没有符合条件的支出</strong></section>';
   }
@@ -190,18 +190,20 @@
 
   function distribution(summary, sorting = 'desc') {
     if (!summary.total) return '<p class="muted">这个期间还没有支出。</p>';
-    const rows = rank(summary.byCategory, sorting);
+    const rows = rank(summary.byCategory, sorting).map(([key, amount]) => [key, amount, categoryInfo(key).icon[3]]);
     let offset = 0;
-    const arcs = rows.map(([key, amount], index) => {
-      const start = offset;
+    const arcs = rows.map(([, amount, shade], index) => {
+      const start = offset / summary.total * 100;
       offset += amount;
       const end = index === rows.length - 1 ? 100 : offset / summary.total * 100;
-      return `${categoryInfo(key).icon[3]} ${start / summary.total * 100}% ${end}%`;
+      if (rows.length === 1) return `${shade} 0% 100%`;
+      const gap = Math.min(.32, (end - start) / 7);
+      return `var(--white) ${start}% ${start + gap}%, ${shade} ${start + gap}% ${end - gap}%, var(--white) ${end - gap}% ${end}%`;
     });
     return `<div class="distribution"><div class="expense-ring" style="--slices:${arcs.join(',')}" aria-hidden="true">
       <span>合计<strong>${labelAmount(summary.total)}</strong></span></div>
-      <div class="legend">${rows.map(([key, amount]) => `<div class="legend-row" data-rank="${key}">
-        <i style="--swatch:${categoryInfo(key).icon[3]}" aria-hidden="true"></i><span>${html(categoryName(key))}</span>
+      <div class="legend">${rows.map(([key, amount, shade]) => `<div class="legend-row" data-rank="${key}">
+        <i style="--swatch:${shade}" aria-hidden="true"></i><span>${html(categoryName(key))}</span>
         <strong>${labelAmount(amount)}</strong><small>${(amount / summary.total * 100).toFixed(1)}%</small></div>`).join('')}</div></div>`;
   }
 
@@ -211,10 +213,8 @@
     return `${totalCard(summary)}
       ${settings.quick.length ? `<section class="card home-card"><h2>快捷记账</h2><div class="shortcuts">${settings.quick.map(key =>
         `<button type="button" data-quick="${key}">${categoryIcon(key)}<span>${html(categoryName(key))}</span></button>`).join('')}</div></section>` : ''}
-      ${settings.showPayments ? `<section class="card home-card"><h2>支付方式支出</h2><div class="payment-strip">${knownPayments().map(name =>
-        `<button type="button" data-pay-view="${html(name)}"><span>${html(name)}</span><strong>${labelAmount(summary.byPayment[name] ?? 0)}</strong></button>`).join('') || '<p class="muted">记账时可以选择支付方式。</p>'}</div></section>` : ''}
       ${settings.showDistribution ? `<section class="card home-card"><div class="section-head"><h2>支出分布</h2><button class="soft" data-go="stats">查看统计</button></div>${distribution(summary)}</section>` : ''}
-      <div class="section-head"><h2>最近支出</h2><button class="soft" data-go="book">全部账单</button></div>${transactions(current.slice(0, 5))}`;
+      <div class="section-head"><h2>最近支出</h2><button class="soft" data-go="book">全部账单</button></div>${transactions(current.slice(0, 5), { showPayment: false })}`;
   }
 
   function book() {
@@ -237,7 +237,7 @@
     let content;
     if (reportMode === 'entry') {
       const rows = sorted().filter(entry => entry.date.startsWith(period)).sort((a, b) => direction === 'asc' ? a.amount - b.amount : b.amount - a.amount);
-      content = rows.map(item => entryButton(item, true)).join('') || '<p class="muted">这个期间还没有支出。</p>';
+      content = rows.map(item => entryButton(item, { showDate: true })).join('') || '<p class="muted">这个期间还没有支出。</p>';
     } else if (reportMode === 'months') {
       content = rank(summary.byMonth, direction).map(([key, total]) => `<div class="month-rank" data-rank="${key}">
         <span>${Number(key.slice(5))} 月</span><progress max="${summary.total}" value="${total}" aria-label="${Number(key.slice(5))} 月支出占比"></progress><strong>${labelAmount(total)}</strong></div>`).join('') || '<p class="muted">这个期间还没有支出。</p>';
@@ -248,6 +248,16 @@
         <select id="report-mode" aria-label="排行方式">${select([['category', '按分类'], ['entry', '按单笔'], ...(yearly ? [['months', '按月份']] : [])], reportMode)}</select>
         <select id="amount-sort" aria-label="按金额排序">${select([['desc', '金额从高到低'], ['asc', '金额从低到高']], direction)}</select>
       </div><section class="card details">${content}</section>`;
+  }
+
+  function paymentSummary() {
+    const { byPayment } = summarize(scoped(), month);
+    const methods = knownPayments();
+    if (!methods.length) return '<p>添加支付方式后，可按方式查看支出。</p>';
+    const period = `${month.slice(0, 4)}年${Number(month.slice(5))}月`;
+    return `<p>${period}支付支出${viewing ? ` · ${html(personName(viewing))}` : ''}</p>
+      <div class="payment-strip">${methods.map(name => `<button type="button" data-pay-view="${html(name)}">
+        <span>${html(name)}</span><strong>${labelAmount(byPayment[name] ?? 0)}</strong></button>`).join('')}</div>`;
   }
 
   function settingsPage() {
@@ -272,10 +282,10 @@
             ${categoryIcon(key)}<span>${html(categoryName(key))}</span><small>恢复</small></button>`).join('')}</div></details>` : ''}
       </details>
       <details class="card settings-card" data-panel="layout"><summary>首页布局</summary><form data-settings="layout">
-        <label class="check"><input name="showPayments" type="checkbox" ${settings.showPayments ? 'checked' : ''}>显示支付方式支出</label>
         <label class="check"><input name="showDistribution" type="checkbox" ${settings.showDistribution ? 'checked' : ''}>显示支出分布</label>
         <button class="soft">保存布局</button></form></details>
-      <details class="card settings-card" data-panel="payments"><summary>支付方式</summary><form data-settings="options">
+      <details class="card settings-card" data-panel="payments"><summary>支付方式</summary>
+        <div id="payment-summary">${paymentSummary()}</div><form data-settings="options">
         <label>支付方式<input name="payments" maxlength="250" value="${html(settings.payments.join('，'))}"></label>
         <p>用逗号分隔。</p><button class="soft">保存</button></form></details>
       <details class="card settings-card" data-panel="tags"><summary>常用标签</summary>
@@ -608,7 +618,7 @@
     const values = new FormData(event.target);
     if (section === 'name') saveSettings({ name: values.get('name') });
     if (section === 'theme') saveSettings({ theme: 'custom', main: values.get('main'), accent: values.get('accent') });
-    if (section === 'layout') saveSettings({ showPayments: values.has('showPayments'), showDistribution: values.has('showDistribution') });
+    if (section === 'layout') saveSettings({ showDistribution: values.has('showDistribution') });
     if (section === 'options') saveSettings({ payments: values.get('payments') });
     if (section === 'tags') {
       const tags = [...new Set([...settings.tags, ...labels(values.get('tag'), 16, 16)])];
@@ -698,7 +708,11 @@
         if (dialog.open) dialog.close();
       } else if (viewing && !members.some(person => person.id === viewing)) viewing = '';
       if (controlsChanged || hadError || (dataChanged && page !== 'settings')) render();
-      else updateFamilyStatus();
+      else {
+        updateFamilyStatus();
+        const payments = dataChanged && $('#payment-summary');
+        if (payments) payments.innerHTML = paymentSummary();
+      }
     } catch {
       storageError = '暂时无法读取设备账本，请检查浏览器的本地储存设置。';
       render();
