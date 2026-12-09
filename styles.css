@@ -170,6 +170,9 @@ dialog::backdrop { background: #203d34a1; }
 .view-tabs { display: flex; background: var(--mint); padding: 4px; border-radius: 14px; margin-bottom: 10px; }
 .view-tabs button { flex: 1; border: 0; border-radius: 10px; background: transparent; min-height: 44px; color: var(--green); }
 .view-tabs button[aria-pressed="true"] { background: white; font-weight: 700; }
+.member-tabs button { min-width: 0; overflow-wrap: anywhere; }
+.family-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.family-card .error { color: #a02832; }
 .report-tools, .statement-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 10px; }
 .statement-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .report-tools select, .statement-filters select, form select { width: 100%; min-height: 44px; padding: 6px; border-radius: 11px; background: #fff; color: var(--ink); border: 1px solid var(--line); font-size: 1rem; }

@@ -1,7 +1,7 @@
 {
   "name": "小家账本",
   "short_name": "小家账本",
-  "description": "打开就能记账，账单只保存在当前设备",
+  "description": "打开就能记账，登录后可同步家庭支出",
   "lang": "zh-CN",
   "id": "./",
   "scope": "./",
@@ -10,7 +10,7 @@
   "background_color": "#f6f8f3",
   "theme_color": "#f6f8f3",
   "icons": [
-    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "./icon-192.png?v=wallet", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png?v=wallet", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }

@@ -126,7 +126,7 @@
     return [...combined.values()];
   }
 
-  const ledger = { categories, themes, labels, readSettings, money, dateKey, parseAmount, validDate, summarize, rank, csv, backup, readBackup, merge };
+  const ledger = { categories, themes, labels, readSettings, money, dateKey, parseAmount, validDate, validEntry, summarize, rank, csv, backup, readBackup, merge };
   if (typeof module === 'object' && module.exports) module.exports = ledger;
   else window.Ledger = ledger;
 })();

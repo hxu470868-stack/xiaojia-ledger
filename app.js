@@ -2,7 +2,7 @@
   'use strict';
 
   const { categories, themes, labels, readSettings, dateKey, money, parseAmount, validDate, summarize,
-    rank, csv, backup, readBackup, merge } = window.Ledger;
+    rank, csv, backup, readBackup, merge, validEntry } = window.Ledger;
   const $ = selector => document.querySelector(selector);
   const all = selector => [...document.querySelectorAll(selector)];
   const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
@@ -29,6 +29,16 @@
   let storageError = '';
   let toastTimer;
   let localSaves = Promise.resolve();
+  let viewing = '';
+  let member = '';
+  let members = [];
+  let loginExpired = false;
+  let editingAccount = '';
+  const config = window.LedgerFamilyConfig;
+  const family = !host && ['http:', 'https:'].includes(location.protocol) && window.LedgerFamily?.isConfigured(config)
+    ? window.LedgerFamily.create({ config, scope: new URL('./', location.href).pathname,
+      fetch: window.fetch.bind(window), get: getStored, put: writeStored, locks: navigator.locks,
+      validEntry, notify: refreshFamily }) : null;
 
   function load() {
     const stored = getStored(storageKey) ?? getStored(previousStorageKey);
@@ -68,6 +78,11 @@
   }
 
   async function save(change) {
+    if (member) {
+      await family.update(member, change);
+      void family.sync();
+      return;
+    }
     const transaction = async () => {
       // Read back the latest data before applying a change from this tab.
       const next = change(load());
@@ -100,8 +115,19 @@
   const labelAmount = cents => `¥${money(cents)}`;
   const categoryName = key => settings.names[key] || categories[key][0];
   const dateLabel = date => `${Number(date.slice(5, 7))}月${Number(date.slice(8))}日`;
-  const sorted = () => [...entries].sort((first, second) => second.date.localeCompare(first.date)
+  const scoped = () => member ? window.LedgerFamily.forMember(entries, viewing) : entries;
+  const sorted = (list = scoped()) => [...list].sort((first, second) => second.date.localeCompare(first.date)
     || second.created - first.created);
+  const personName = id => members.find(person => person.id === id)?.name || '家庭成员';
+
+  function scopeTabs() {
+    if (!member) return '';
+    return `<div class="view-tabs member-tabs" aria-label="查看记账人">
+      <button type="button" data-member="" aria-pressed="${viewing === ''}">全部</button>
+      ${members.map(person => `<button type="button" data-member="${html(person.id)}" aria-pressed="${viewing === person.id}">
+        ${html(person.id === member ? '我' : person.name)}</button>`).join('')}
+    </div>`;
+  }
 
   function categoryIcon(key) {
     const [, icon, color] = categories[key];
@@ -124,8 +150,9 @@
   }
 
   function entryButton(item, showDate = false) {
-    const info = [showDate ? dateLabel(item.date) : '', item.payment, ...(item.tags ?? [])].filter(Boolean).join(' · ');
-    return `<button type="button" class="entry" data-edit="${html(item.id)}">
+    const info = [showDate ? dateLabel(item.date) : '', item.owner ? personName(item.owner) : '',
+      item.payment, ...(item.tags ?? [])].filter(Boolean).join(' · ');
+    return `<button type="button" class="entry" data-edit="${html(item.id)}" data-owner="${html(item.owner ?? '')}">
       ${categoryIcon(item.category)}<span class="entry-content"><span class="entry-title">${html(item.note || categoryName(item.category))}</span>
       <span class="entry-meta">${html(item.note ? [categoryName(item.category), info].filter(Boolean).join(' · ') : info)}</span></span>
       <span class="entry-money">${labelAmount(item.amount)}</span></button>`;
@@ -197,7 +224,7 @@
   function stats() {
     const yearly = periodMode === 'year';
     const period = yearly ? month.slice(0, 4) : month;
-    const summary = summarize(entries, period);
+    const summary = summarize(scoped(), period);
     let content;
     if (reportMode === 'entry') {
       const rows = sorted().filter(entry => entry.date.startsWith(period)).sort((a, b) => direction === 'asc' ? a.amount - b.amount : b.amount - a.amount);
@@ -216,6 +243,7 @@
 
   function settingsPage() {
     return `<h1 class="page-title">设置</h1>
+      ${family ? familySettings() : ''}
       <section class="card settings-card"><h2>账本名称</h2>
         <form data-settings="name"><label>显示名称<input name="name" maxlength="24" required value="${html(settings.name)}"></label><button class="soft">保存名称</button></form>
       </section>
@@ -240,7 +268,8 @@
         <label>常用标签<input name="tags" maxlength="275" placeholder="例如 固定支出，旅行" value="${html(settings.tags.join('，'))}"></label>
         <p>用逗号分隔。记账时可选支付方式，也可加上标签。</p><button class="soft">保存</button></form></details>
       <section class="card settings-card"><h2>导出和备份</h2>
-        <p>账单保存在本设备。清理浏览器数据或换手机前，先下载备份。</p>
+        <p>${member ? 'CSV 按所选记账人导出。下载和导入的 JSON 备份归到当前账号。'
+          : '账单保存在本设备。清理浏览器数据或换手机前，先下载备份。'}</p>
         <button type="button" class="soft" data-action="export-csv">导出 CSV 表格</button>
         <button type="button" class="soft" data-action="backup">下载账本备份</button>
         <button type="button" class="soft" data-action="import">导入账本备份</button>
@@ -249,8 +278,38 @@
         '<section class="card settings-card"><h2>添加到 iPhone 主屏幕</h2><p>在 Safari 的共享菜单中选择「添加到主屏幕」，再从桌面图标打开账本。</p></section>'}`;
   }
 
+  function familySettings() {
+    let localCount = 0;
+    try { localCount = load().length; } catch {}
+    return `<section class="card settings-card family-card"><h2>家庭同步</h2>
+      ${member ? `<p>当前账号 <strong>${html(personName(member))}</strong></p><p id="family-status" role="status"></p>
+        <div class="family-actions"><button type="button" class="soft" data-action="sync">立即同步</button>
+        <button type="button" class="soft" data-action="sign-out">退出登录</button></div>
+        ${localCount ? `<button type="button" class="soft" data-action="migrate">将本机 ${localCount} 笔旧账导入我的账本</button>` : ''}`
+        : '<p>两台手机各用自己的账号，登录后可一起看账，也可按记账人查看。</p>'}
+      ${!member || loginExpired ? `<form data-family-login>
+        <label>邮箱<input name="email" type="email" autocomplete="username" required></label>
+        <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="primary">${member ? '重新登录' : '登录家庭账本'}</button>
+        <p class="error" role="alert" hidden></p>
+      </form>` : ''}
+    </section>`;
+  }
+
+  function updateFamilyStatus() {
+    const line = $('#family-status');
+    if (!line || !member) return;
+    const { running, problem, lastSync } = family.status();
+    const pending = family.pending();
+    const when = lastSync ? new Date(lastSync).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
+    line.textContent = [running ? '同步中…' : problem || (when ? `上次同步 ${when}` : '等待同步'),
+      pending ? `${pending} 笔待同步` : ''].filter(Boolean).join(' · ');
+    $('[data-action="sync"]').disabled = running;
+  }
+
   function render() {
-    screen.innerHTML = `${storageError ? `<p class="storage-error" role="alert">${html(storageError)}</p>` : ''}${({ home, book, stats, settings: settingsPage })[page]()}`;
+    screen.innerHTML = `${storageError ? `<p class="storage-error" role="alert">${html(storageError)}</p>` : ''}${page === 'settings' ? '' : scopeTabs()}${({ home, book, stats, settings: settingsPage })[page]()}`;
+    updateFamilyStatus();
     for (const button of all('[data-page]')) {
       if (button.dataset.page === page) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
@@ -259,6 +318,8 @@
 
   function openExpense(entry = null, preferred = '') {
     editing = entry;
+    editingAccount = member;
+    const readOnly = Boolean(entry?.owner && entry.owner !== member);
     form.reset();
     $('#category-options').innerHTML = Object.keys(categories).map(key =>
       `<label><input type="radio" name="category" value="${key}">${categoryIcon(key)}${html(categoryName(key))}</label>`).join('');
@@ -270,12 +331,18 @@
     form.elements.note.value = entry?.note ?? '';
     form.elements.tags.value = entry?.tags?.join('，') ?? '';
     form.elements.category.value = entry?.category ?? preferred;
-    $('#form-title').textContent = entry ? '修改支出' : '记一笔';
-    $('#delete-expense').hidden = !entry;
+    $('#form-title').textContent = readOnly ? `${personName(entry.owner)}的支出` : entry ? '修改支出' : '记一笔';
+    form.querySelectorAll('input, select').forEach(field => { field.disabled = readOnly; });
+    $('#keypad').hidden = readOnly;
+    form.querySelector('.save-row').hidden = readOnly;
+    $('#delete-expense').hidden = !entry || readOnly;
     formError();
     dialog.showModal();
-    form.elements.amount.focus();
-    if (entry) form.elements.amount.select();
+    if (readOnly) $('#close-expense').focus();
+    else {
+      form.elements.amount.focus();
+      if (entry) form.elements.amount.select();
+    }
   }
 
   function newId() {
@@ -320,6 +387,7 @@
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (editingAccount !== member || (editing?.owner && editing.owner !== member)) return;
     const button = form.querySelector('button[type="submit"]');
     if (button.disabled) return;
     const amount = parseAmount(form.elements.amount.value.normalize('NFKC').trim().replace(',', '.'));
@@ -340,6 +408,7 @@
     try {
       await save(current => [...current.filter(entry => entry.id !== item.id), item]);
       month = date.slice(0, 7);
+      if (viewing && viewing !== member) viewing = member;
       if (page !== 'book') page = 'home';
       dialog.close();
       render();
@@ -350,7 +419,7 @@
 
   $('#delete-expense').addEventListener('click', async () => {
     const item = editing;
-    if (!item) return;
+    if (!item || editingAccount !== member || (item.owner && item.owner !== member)) return;
     try {
       if (!(host ? await host.confirmDelete() : confirm('删除这笔支出？'))) return;
       await save(current => current.filter(entry => entry.id !== item.id));
@@ -364,12 +433,15 @@
     const button = event.target.closest('button');
     if (!button) return;
     const { month: shift, edit, action, quick, go, payView, period, theme } = button.dataset;
-    if (shift) {
+    if (button.hasAttribute('data-member')) {
+      viewing = button.dataset.member;
+      render();
+    } else if (shift) {
       const index = Number(month.slice(0, 4)) * 12 + Number(month.slice(5)) - 1 + Number(shift);
       month = `${String(Math.floor(index / 12)).padStart(4, '0')}-${String(index % 12 + 1).padStart(2, '0')}`;
       render();
     } else if (edit) {
-      const item = entries.find(entry => entry.id === edit);
+      const item = entries.find(entry => entry.id === edit && (entry.owner ?? '') === button.dataset.owner);
       if (item) openExpense(item);
     } else if (quick) {
       openExpense(null, quick);
@@ -386,10 +458,19 @@
     } else if (action === 'export-csv') {
       download(csv(sorted(), settings.names), `小家账本-${dateKey()}.csv`, 'text/csv;charset=utf-8');
     } else if (action === 'backup') {
-      download(backup(sorted(), settings), `小家账本备份-${dateKey()}.json`, 'application/json');
+      const own = member ? window.LedgerFamily.forMember(entries, member).map(({ owner, ...entry }) => entry) : entries;
+      download(backup(sorted(own), settings), `小家账本备份-${dateKey()}.json`, 'application/json');
     } else if (action === 'import') {
       if (host) void importBackup(() => host.importFile());
       else filePicker.click();
+    } else if (action === 'sync') {
+      void family.sync();
+    } else if (action === 'sign-out') {
+      if (!family.pending() || confirm('还有账单待同步，退出后会留在本机，下次登录原账号可继续同步。现在退出？')) {
+        void family.signOut().catch(() => toast('退出失败，请检查本地储存。'));
+      }
+    } else if (action === 'migrate') {
+      void migrateLocal(button);
     }
   });
 
@@ -403,6 +484,11 @@
   });
 
   screen.addEventListener('submit', event => {
+    if (event.target.hasAttribute('data-family-login')) {
+      event.preventDefault();
+      void loginFamily(event.target);
+      return;
+    }
     const section = event.target.dataset.settings;
     if (!section) return;
     event.preventDefault();
@@ -429,6 +515,7 @@
   });
 
   async function importBackup(readFile) {
+    const account = member;
     let incoming;
     let preferences;
     try {
@@ -438,6 +525,7 @@
       preferences = JSON.parse(text).settings;
     } catch { toast('无法读取备份，请选择小家账本导出的 JSON 文件。'); return; }
     try {
+      if (member !== account) throw new Error('账号已切换');
       await save(current => merge(current, incoming));
       if (preferences && getStored(settingsKey) === null) {
         await saveSettings(readSettings(preferences));
@@ -447,19 +535,88 @@
     } catch { toast('设备无法保存导入的账单。'); }
   }
 
+  async function migrateLocal(button) {
+    if (!confirm('把本机旧账归到当前账号，并同步给另一位家庭成员？')) return;
+    button.disabled = true;
+    try {
+      const local = load();
+      await family.update(member, current => {
+        const existing = new Set(current.map(entry => entry.id));
+        return [...current, ...local.filter(entry => !existing.has(entry.id))];
+      }, { onlyNew: true });
+      void family.sync();
+      toast('旧账已加入当前账号');
+    } catch { toast('旧账未导入，请检查本机账本后重试。'); }
+    finally { button.disabled = false; }
+  }
+
+  async function loginFamily(loginForm) {
+    const button = loginForm.querySelector('button');
+    if (button.disabled) return;
+    button.disabled = true;
+    const error = loginForm.querySelector('[role="alert"]');
+    error.hidden = true;
+    try {
+      await family.signIn(loginForm.elements.email.value.trim(), loginForm.elements.password.value);
+      loginForm.reset();
+    } catch (failure) {
+      error.textContent = failure.message;
+      error.hidden = false;
+    } finally { button.disabled = false; }
+  }
+
+  function refreshFamily() {
+    try {
+      const account = family?.user() ?? '';
+      const people = family?.members() ?? [];
+      const expired = family?.status().expired ?? false;
+      const allEntries = account ? family.entries() : load();
+      const accountChanged = member !== account;
+      const controlsChanged = accountChanged || loginExpired !== expired || JSON.stringify(members) !== JSON.stringify(people);
+      const dataChanged = JSON.stringify(entries) !== JSON.stringify(allEntries);
+      const hadError = Boolean(storageError);
+      entries = allEntries;
+      storageError = '';
+      loginExpired = expired;
+      member = account;
+      members = people;
+      if (accountChanged) {
+        viewing = '';
+        if (dialog.open) dialog.close();
+      } else if (viewing && !members.some(person => person.id === viewing)) viewing = '';
+      if (controlsChanged || hadError || (dataChanged && page !== 'settings')) render();
+      else updateFamilyStatus();
+    } catch {
+      storageError = '暂时无法读取设备账本，请检查浏览器的本地储存设置。';
+      render();
+    }
+  }
+
   function refresh() {
+    if (family) { refreshFamily(); render(); return; }
     try { entries = load(); storageError = ''; }
     catch { storageError = '暂时无法读取设备账本，请检查浏览器的本地储存设置。'; }
     render();
   }
 
   window.addEventListener('storage', event => {
+    if (family?.handles(event.key)) { refreshFamily(); return; }
     if (event.key === settingsKey || event.key === null) { settings = loadSettings(); applyAppearance(); }
     if ([storageKey, previousStorageKey, settingsKey, null].includes(event.key)) refresh();
   });
   settings = loadSettings();
   applyAppearance();
   refresh();
+  if (family) {
+    const sync = () => {
+      if (!document.hidden && family.user() && !family.status().expired) void family.sync();
+    };
+    window.addEventListener('online', sync);
+    window.addEventListener('pageshow', sync);
+    document.addEventListener('visibilitychange', sync);
+    setInterval(sync, 30000);
+    sync();
+  }
   if (!host && ['https:', 'http:'].includes(location.protocol)) {
     const manifest = document.createElement('link');
     manifest.rel = 'manifest';
