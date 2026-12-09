@@ -172,6 +172,20 @@ dialog::backdrop { background: #203d34a1; }
 .view-tabs button[aria-pressed="true"] { background: white; font-weight: 700; }
 .member-tabs button { min-width: 0; overflow-wrap: anywhere; }
 .family-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.manage-actions { margin-bottom: 8px; }
+.manage-list { display: grid; gap: 4px; }
+.manage-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; min-height: 48px;
+  text-align: left; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
+.manage-row .category-icon { width: 31px; height: 31px; border-radius: 9px; }
+.manage-row small { margin-left: auto; color: var(--muted); }
+.hidden-categories { margin-top: 10px; }
+.tag-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-pills button[aria-pressed="true"] { background: var(--green); color: white; }
+#expense-tag-actions, #category-form { display: grid; gap: 9px; }
+#save-common-tags, #category-remove { justify-self: start; }
+#tag-status:empty, #category-error:empty { display: none; }
+.icon-picker { grid-template-columns: repeat(5, minmax(0, 1fr)); max-height: 38vh; overflow-y: auto; }
+.icon-picker label { min-width: 0; overflow-wrap: anywhere; }
 .family-card .error { color: #a02832; }
 .report-tools, .statement-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 10px; }
 .statement-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }

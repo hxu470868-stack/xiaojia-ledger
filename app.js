@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const { categories, themes, labels, readSettings, dateKey, money, parseAmount, validDate, summarize,
+  const { categories, icons, themes, labels, readSettings, activeCategories, categoryKey, categoryDetails, dateKey, money, parseAmount, validDate, summarize,
     rank, csv, backup, readBackup, merge, validEntry } = window.Ledger;
   const $ = selector => document.querySelector(selector);
   const all = selector => [...document.querySelectorAll(selector)];
@@ -16,6 +16,8 @@
   const screen = $('#screen');
   const form = $('#expense-form');
   const dialog = $('#expense-dialog');
+  const categoryDialog = $('#category-dialog');
+  const categoryForm = $('#category-form');
   const filePicker = $('#backup-file');
   let entries = [];
   let page = 'home';
@@ -26,6 +28,7 @@
   let filter = { category: '', payment: '', tag: '' };
   let settings = readSettings();
   let editing = null;
+  let editingCategory = '';
   let storageError = '';
   let toastTimer;
   let localSaves = Promise.resolve();
@@ -58,7 +61,8 @@
       applyAppearance();
       render();
       toast('设置已保存');
-    } catch { toast('设备无法保存设置。'); }
+      return true;
+    } catch { toast('设备无法保存设置。'); return false; }
   }
 
   function applyAppearance() {
@@ -113,7 +117,9 @@
   }
 
   const labelAmount = cents => `¥${money(cents)}`;
-  const categoryName = key => settings.names[key] || categories[key][0];
+  const categoryInfo = (key, recorded = entries.find(entry => entry.customCategory?.id === key)?.customCategory) =>
+    categoryDetails(key, settings, recorded);
+  const categoryName = key => categoryInfo(key).name;
   const dateLabel = date => `${Number(date.slice(5, 7))}月${Number(date.slice(8))}日`;
   const scoped = () => member ? window.LedgerFamily.forMember(entries, viewing) : entries;
   const sorted = (list = scoped()) => [...list].sort((first, second) => second.date.localeCompare(first.date)
@@ -129,11 +135,12 @@
     </div>`;
   }
 
-  function categoryIcon(key) {
-    const [, icon, color] = categories[key];
-    return `<span class="category-icon ${color}" aria-hidden="true"><span class="character" style="--icon-position:${icon / 12 * 100}%"></span></span>`;
+  function iconGraphic([, icon, color]) {
+    return `<span class="category-icon ${color}" aria-hidden="true">${typeof icon === 'number'
+      ? `<span class="character" style="--icon-position:${icon / 12 * 100}%"></span>` : html(icon)}</span>`;
   }
 
+  const categoryIcon = key => iconGraphic(categoryInfo(key).icon);
   function totalCard(summary, yearly = false) {
     const label = `${month.slice(0, 4)}年${yearly ? '' : `${Number(month.slice(5))}月`}`;
     const periodLabel = yearly ? '年度支出' : month === dateKey().slice(0, 7) ? '本月支出' : '月度支出';
@@ -150,11 +157,12 @@
   }
 
   function entryButton(item, showDate = false) {
+    const key = categoryKey(item);
     const info = [showDate ? dateLabel(item.date) : '', item.owner ? personName(item.owner) : '',
       item.payment, ...(item.tags ?? [])].filter(Boolean).join(' · ');
     return `<button type="button" class="entry" data-edit="${html(item.id)}" data-owner="${html(item.owner ?? '')}">
-      ${categoryIcon(item.category)}<span class="entry-content"><span class="entry-title">${html(item.note || categoryName(item.category))}</span>
-      <span class="entry-meta">${html(item.note ? [categoryName(item.category), info].filter(Boolean).join(' · ') : info)}</span></span>
+      ${categoryIcon(key)}<span class="entry-content"><span class="entry-title">${html(item.note || categoryName(key))}</span>
+      <span class="entry-meta">${html(item.note ? [categoryName(key), info].filter(Boolean).join(' · ') : info)}</span></span>
       <span class="entry-money">${labelAmount(item.amount)}</span></button>`;
   }
 
@@ -188,12 +196,12 @@
       const start = offset;
       offset += amount;
       const end = index === rows.length - 1 ? 100 : offset / summary.total * 100;
-      return `${categories[key][3]} ${start / summary.total * 100}% ${end}%`;
+      return `${categoryInfo(key).icon[3]} ${start / summary.total * 100}% ${end}%`;
     });
     return `<div class="distribution"><div class="expense-ring" style="--slices:${arcs.join(',')}" aria-hidden="true">
       <span>合计<strong>${labelAmount(summary.total)}</strong></span></div>
       <div class="legend">${rows.map(([key, amount]) => `<div class="legend-row" data-rank="${key}">
-        <i style="--swatch:${categories[key][3]}" aria-hidden="true"></i><span>${html(categoryName(key))}</span>
+        <i style="--swatch:${categoryInfo(key).icon[3]}" aria-hidden="true"></i><span>${html(categoryName(key))}</span>
         <strong>${labelAmount(amount)}</strong><small>${(amount / summary.total * 100).toFixed(1)}%</small></div>`).join('')}</div></div>`;
   }
 
@@ -211,11 +219,12 @@
 
   function book() {
     const current = sorted().filter(entry => entry.date.startsWith(month));
-    const matched = current.filter(entry => (!filter.category || entry.category === filter.category)
+    const categoryKeys = [...new Set([...activeCategories(settings), ...entries.map(categoryKey)])];
+    const matched = current.filter(entry => (!filter.category || categoryKey(entry) === filter.category)
       && (!filter.payment || entry.payment === filter.payment) && (!filter.tag || entry.tags?.includes(filter.tag)));
     return `${totalCard(summarize(matched, month))}<div class="section-head"><h2>账单明细</h2></div>
       <div class="statement-filters">
-        <select data-filter="category" aria-label="筛选分类">${select(Object.keys(categories).map(key => [key, categoryName(key)]), filter.category, '全部分类')}</select>
+        <select data-filter="category" aria-label="筛选分类">${select(categoryKeys.map(key => [key, categoryName(key)]), filter.category, '全部分类')}</select>
         <select data-filter="payment" aria-label="筛选支付方式">${select(knownPayments().map(named), filter.payment, '全部支付方式')}</select>
         <select data-filter="tag" aria-label="筛选标签">${select(knownTags().map(named), filter.tag, '全部标签')}</select>
       </div>${transactions(matched)}`;
@@ -253,20 +262,28 @@
         <form data-settings="theme"><div class="color-fields"><label>主色<input type="color" name="main" value="${settings.main}"></label>
           <label>点缀色<input type="color" name="accent" value="${settings.accent}"></label></div><button class="soft">应用自定义颜色</button></form>
       </section>
-      <details class="card settings-card"><summary>分类与快捷入口</summary>
-        <form data-settings="categories">${Object.entries(categories).map(([key]) => `<div class="category-settings">
-          <label>${categories[key][0]}<input name="name_${key}" maxlength="12" value="${html(categoryName(key))}"></label>
-          <label class="check"><input name="quick" type="checkbox" value="${key}" ${settings.quick.includes(key) ? 'checked' : ''}>首页快捷</label></div>`).join('')}
-        <button class="soft">保存分类</button></form>
+      <details class="card settings-card" data-panel="categories"><summary>分类和图标</summary>
+        <div class="manage-actions"><button type="button" class="soft" data-action="new-category">＋新增分类</button></div>
+        <div class="manage-list">${activeCategories(settings).map(key => `<button type="button" class="manage-row" data-category-edit="${key}">
+          ${categoryIcon(key)}<span>${html(categoryName(key))}</span><small>${settings.quick.includes(key) ? '首页快捷 · 编辑' : '编辑'}</small>
+        </button>`).join('')}</div>
+        ${settings.hiddenCategories.length ? `<details class="hidden-categories"><summary>已移除的分类</summary>
+          <div class="manage-list">${settings.hiddenCategories.map(key => `<button type="button" class="manage-row" data-category-edit="${key}">
+            ${categoryIcon(key)}<span>${html(categoryName(key))}</span><small>恢复</small></button>`).join('')}</div></details>` : ''}
       </details>
-      <details class="card settings-card"><summary>首页布局</summary><form data-settings="layout">
+      <details class="card settings-card" data-panel="layout"><summary>首页布局</summary><form data-settings="layout">
         <label class="check"><input name="showPayments" type="checkbox" ${settings.showPayments ? 'checked' : ''}>显示支付方式支出</label>
         <label class="check"><input name="showDistribution" type="checkbox" ${settings.showDistribution ? 'checked' : ''}>显示支出分布</label>
         <button class="soft">保存布局</button></form></details>
-      <details class="card settings-card"><summary>支付方式与标签</summary><form data-settings="options">
+      <details class="card settings-card" data-panel="payments"><summary>支付方式</summary><form data-settings="options">
         <label>支付方式<input name="payments" maxlength="250" value="${html(settings.payments.join('，'))}"></label>
-        <label>常用标签<input name="tags" maxlength="275" placeholder="例如 固定支出，旅行" value="${html(settings.tags.join('，'))}"></label>
-        <p>用逗号分隔。记账时可选支付方式，也可加上标签。</p><button class="soft">保存</button></form></details>
+        <p>用逗号分隔。</p><button class="soft">保存</button></form></details>
+      <details class="card settings-card" data-panel="tags"><summary>常用标签</summary>
+        <form data-settings="tags"><label>新增标签<input name="tag" maxlength="16" placeholder="例如 宠物用品" required></label>
+          <button class="soft">添加标签</button></form>
+        <div class="tag-pills">${settings.tags.map(tag => `<button type="button" class="soft" data-remove-tag="${html(tag)}"
+          aria-label="移除常用标签 ${html(tag)}">${html(tag)} ×</button>`).join('') || '<p>添加后，记账时可以点选。</p>'}</div>
+      </details>
       <section class="card settings-card"><h2>导出和备份</h2>
         <p>${member ? 'CSV 按所选记账人导出。下载和导入的 JSON 备份归到当前账号。'
           : '账单保存在本设备。清理浏览器数据或换手机前，先下载备份。'}</p>
@@ -286,7 +303,7 @@
         <div class="family-actions"><button type="button" class="soft" data-action="sync">立即同步</button>
         <button type="button" class="soft" data-action="sign-out">退出登录</button></div>
         ${localCount ? `<button type="button" class="soft" data-action="migrate">将本机 ${localCount} 笔旧账导入我的账本</button>` : ''}`
-        : '<p>两台手机各用自己的账号，登录后可一起看账，也可按记账人查看。</p>'}
+        : '<p>家庭成员各用自己的账号登录，可一起看账，也可按记账人查看。</p>'}
       ${!member || loginExpired ? `<form data-family-login>
         <label>邮箱<input name="email" type="email" autocomplete="username" required></label>
         <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
@@ -308,7 +325,9 @@
   }
 
   function render() {
+    const expanded = page === 'settings' ? [...screen.querySelectorAll('details[open][data-panel]')].map(panel => panel.dataset.panel) : [];
     screen.innerHTML = `${storageError ? `<p class="storage-error" role="alert">${html(storageError)}</p>` : ''}${page === 'settings' ? '' : scopeTabs()}${({ home, book, stats, settings: settingsPage })[page]()}`;
+    for (const panel of screen.querySelectorAll('details[data-panel]')) panel.open = expanded.includes(panel.dataset.panel);
     updateFamilyStatus();
     for (const button of all('[data-page]')) {
       if (button.dataset.page === page) button.setAttribute('aria-current', 'page');
@@ -321,21 +340,26 @@
     editingAccount = member;
     const readOnly = Boolean(entry?.owner && entry.owner !== member);
     form.reset();
-    $('#category-options').innerHTML = Object.keys(categories).map(key =>
+    const selected = entry ? categoryKey(entry) : preferred;
+    const available = activeCategories(settings);
+    if (entry && !available.includes(selected)) available.unshift(selected);
+    $('#category-options').innerHTML = available.map(key =>
       `<label><input type="radio" name="category" value="${key}">${categoryIcon(key)}${html(categoryName(key))}</label>`).join('');
     $('#expense-payment').innerHTML = select(knownPayments().map(named), entry?.payment ?? '', '未选择');
-    $('#tag-suggestions').innerHTML = knownTags().map(tag => `<option value="${html(tag)}"></option>`).join('');
     $('#expense-details').open = Boolean(entry?.payment || entry?.tags?.length);
     form.elements.amount.value = entry ? (entry.amount / 100).toFixed(2) : '';
     form.elements.date.value = entry?.date ?? dateKey();
     form.elements.note.value = entry?.note ?? '';
     form.elements.tags.value = entry?.tags?.join('，') ?? '';
-    form.elements.category.value = entry?.category ?? preferred;
+    form.elements.category.value = selected;
     $('#form-title').textContent = readOnly ? `${personName(entry.owner)}的支出` : entry ? '修改支出' : '记一笔';
     form.querySelectorAll('input, select').forEach(field => { field.disabled = readOnly; });
     $('#keypad').hidden = readOnly;
     form.querySelector('.save-row').hidden = readOnly;
+    $('#expense-tag-actions').hidden = readOnly;
     $('#delete-expense').hidden = !entry || readOnly;
+    $('#tag-status').textContent = '';
+    renderExpenseTags();
     formError();
     dialog.showModal();
     if (readOnly) $('#close-expense').focus();
@@ -343,6 +367,29 @@
       form.elements.amount.focus();
       if (entry) form.elements.amount.select();
     }
+  }
+
+  function renderExpenseTags() {
+    const selected = labels(form.elements.tags.value, 8, 16);
+    $('#expense-tag-options').innerHTML = settings.tags.map(tag => `<button type="button" class="soft" data-tag="${html(tag)}"
+      aria-pressed="${selected.includes(tag)}">${html(tag)}</button>`).join('');
+  }
+
+  function openCategory(key = '') {
+    editingCategory = key;
+    const info = key ? categoryInfo(key) : { name: '', iconId: 'paw' };
+    const hidden = settings.hiddenCategories.includes(key);
+    categoryForm.reset();
+    categoryForm.elements.name.value = info.name;
+    categoryForm.elements.quick.checked = settings.quick.includes(key);
+    $('#category-form-title').textContent = key ? '编辑分类' : '新增分类';
+    $('#category-remove').hidden = !key;
+    $('#category-remove').textContent = hidden ? '恢复到记账选项' : '从记账选项移除';
+    $('#category-error').textContent = '';
+    $('#category-icons').innerHTML = Object.entries(icons).map(([id, icon]) =>
+      `<label><input type="radio" name="icon" value="${id}" ${id === info.iconId ? 'checked' : ''}>
+        ${iconGraphic(icon)}<span>${html(icon[0])}</span></label>`).join('');
+    categoryDialog.showModal();
   }
 
   function newId() {
@@ -384,6 +431,62 @@
   all('[data-page]').forEach(button => button.addEventListener('click', () => { page = button.dataset.page; render(); }));
   $('#new-expense').addEventListener('click', () => openExpense());
   $('#close-expense').addEventListener('click', () => dialog.close());
+  $('#close-category').addEventListener('click', () => categoryDialog.close());
+  form.elements.tags.addEventListener('input', renderExpenseTags);
+  $('#expense-tag-options').addEventListener('click', event => {
+    const tag = event.target.closest('[data-tag]')?.dataset.tag;
+    if (!tag) return;
+    const selected = labels(form.elements.tags.value, 8, 16);
+    if (!selected.includes(tag) && selected.length === 8) {
+      $('#tag-status').textContent = '一笔支出最多选 8 个标签。';
+      return;
+    }
+    form.elements.tags.value = (selected.includes(tag) ? selected.filter(value => value !== tag) : [...selected, tag]).join('，');
+    $('#tag-status').textContent = '';
+    renderExpenseTags();
+  });
+  $('#save-common-tags').addEventListener('click', async () => {
+    const selected = labels(form.elements.tags.value, 8, 16);
+    const added = [...new Set([...settings.tags, ...selected])];
+    const status = $('#tag-status');
+    if (!selected.length) { status.textContent = '先在标签框输入名称。'; return; }
+    if (added.length > 16) { status.textContent = '最多保存 16 个常用标签，可在设置中移除。'; return; }
+    if (await saveSettings({ tags: added })) { renderExpenseTags(); status.textContent = '已加入常用标签。'; }
+    else status.textContent = '保存常用标签失败。';
+  });
+
+  categoryForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const name = categoryForm.elements.name.value.trim();
+    const icon = categoryForm.elements.icon.value;
+    const key = editingCategory || `custom-${newId()}`;
+    const quick = settings.quick.filter(value => value !== key);
+    const error = $('#category-error');
+    if (!name || !icons[icon]) { error.textContent = '请填写分类名称并选择图标。'; return; }
+    if (!editingCategory && Object.keys(settings.customCategories).length >= 40) { error.textContent = '已达到 40 个自定义分类。'; return; }
+    if (categoryForm.elements.quick.checked && !settings.hiddenCategories.includes(key)) {
+      if (quick.length === 8) { error.textContent = '首页最多显示 8 个快捷分类。'; return; }
+      quick.splice(settings.quick.includes(key) ? settings.quick.indexOf(key) : quick.length, 0, key);
+    }
+    const changes = Object.hasOwn(categories, key)
+      ? { names: { ...settings.names, [key]: name }, categoryIcons: { ...settings.categoryIcons, [key]: icon } }
+      : { customCategories: { ...settings.customCategories, [key]: { name, icon } } };
+    if (await saveSettings({ ...changes, quick })) categoryDialog.close();
+    else error.textContent = '分类保存失败。';
+  });
+
+  $('#category-remove').addEventListener('click', async () => {
+    const key = editingCategory;
+    if (!key) return;
+    const hidden = settings.hiddenCategories.includes(key);
+    if (!hidden && activeCategories(settings).length === 1) {
+      $('#category-error').textContent = '请至少保留一个记账分类。';
+      return;
+    }
+    const hiddenCategories = hidden ? settings.hiddenCategories.filter(value => value !== key) : [...settings.hiddenCategories, key];
+    if (await saveSettings({ hiddenCategories })) categoryDialog.close();
+    else $('#category-error').textContent = '分类设置保存失败。';
+  });
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -391,19 +494,22 @@
     const button = form.querySelector('button[type="submit"]');
     if (button.disabled) return;
     const amount = parseAmount(form.elements.amount.value.normalize('NFKC').trim().replace(',', '.'));
-    const category = form.elements.category.value;
+    const key = form.elements.category.value;
     const date = form.elements.date.value;
-    if (!amount || !category || !validDate(date)) {
+    if (!amount || !key || !validDate(date)) {
       formError(!amount ? '请输入 ¥0.01 至 ¥999,999.99 的金额，最多两位小数。'
-        : !category ? '请选择支出分类。' : '请选择有效日期。');
+        : !key ? '请选择支出分类。' : '请选择有效日期。');
       return;
     }
     const previous = editing;
     const now = Math.max(Date.now(), (previous?.updated ?? 0) + 1);
     const payment = form.elements.payment.value;
     const tags = labels(form.elements.tags.value, 8, 16);
+    const custom = key.startsWith('custom-') ? categoryInfo(key) : null;
+    const category = custom ? 'other' : key;
     const item = { id: previous?.id ?? newId(), amount, category, date, note: form.elements.note.value.trim(),
-      created: previous?.created ?? now, updated: now, ...(payment ? { payment } : {}), ...(tags.length ? { tags } : {}) };
+      created: previous?.created ?? now, updated: now, ...(payment ? { payment } : {}), ...(tags.length ? { tags } : {}),
+      ...(custom ? { customCategory: { id: key, name: custom.name, icon: custom.iconId } } : {}) };
     button.disabled = true;
     try {
       await save(current => [...current.filter(entry => entry.id !== item.id), item]);
@@ -436,6 +542,10 @@
     if (button.hasAttribute('data-member')) {
       viewing = button.dataset.member;
       render();
+    } else if (button.dataset.categoryEdit) {
+      openCategory(button.dataset.categoryEdit);
+    } else if (button.dataset.removeTag) {
+      void saveSettings({ tags: settings.tags.filter(tag => tag !== button.dataset.removeTag) });
     } else if (shift) {
       const index = Number(month.slice(0, 4)) * 12 + Number(month.slice(5)) - 1 + Number(shift);
       month = `${String(Math.floor(index / 12)).padStart(4, '0')}-${String(index % 12 + 1).padStart(2, '0')}`;
@@ -455,8 +565,11 @@
       render();
     } else if (theme) {
       saveSettings({ theme });
+    } else if (action === 'new-category') {
+      openCategory();
     } else if (action === 'export-csv') {
-      download(csv(sorted(), settings.names), `小家账本-${dateKey()}.csv`, 'text/csv;charset=utf-8');
+      const names = { ...settings.names, ...Object.fromEntries(Object.entries(settings.customCategories).map(([key, item]) => [key, item.name])) };
+      download(csv(sorted(), names), `小家账本-${dateKey()}.csv`, 'text/csv;charset=utf-8');
     } else if (action === 'backup') {
       const own = member ? window.LedgerFamily.forMember(entries, member).map(({ owner, ...entry }) => entry) : entries;
       download(backup(sorted(own), settings), `小家账本备份-${dateKey()}.json`, 'application/json');
@@ -495,13 +608,13 @@
     const values = new FormData(event.target);
     if (section === 'name') saveSettings({ name: values.get('name') });
     if (section === 'theme') saveSettings({ theme: 'custom', main: values.get('main'), accent: values.get('accent') });
-    if (section === 'categories') {
-      const quick = values.getAll('quick');
-      if (quick.length > 8) { toast('首页最多显示 8 个快捷分类'); return; }
-      saveSettings({ quick, names: Object.fromEntries(Object.keys(categories).map(key => [key, values.get(`name_${key}`)])) });
-    }
     if (section === 'layout') saveSettings({ showPayments: values.has('showPayments'), showDistribution: values.has('showDistribution') });
-    if (section === 'options') saveSettings({ payments: values.get('payments'), tags: values.get('tags') });
+    if (section === 'options') saveSettings({ payments: values.get('payments') });
+    if (section === 'tags') {
+      const tags = [...new Set([...settings.tags, ...labels(values.get('tag'), 16, 16)])];
+      if (tags.length > 16) { toast('最多保存 16 个常用标签'); return; }
+      void saveSettings({ tags });
+    }
   });
 
   filePicker.addEventListener('change', async () => {
@@ -536,7 +649,7 @@
   }
 
   async function migrateLocal(button) {
-    if (!confirm('把本机旧账归到当前账号，并同步给另一位家庭成员？')) return;
+    if (!confirm('把本机旧账归到当前账号，并同步给其他家庭成员？')) return;
     button.disabled = true;
     try {
       const local = load();

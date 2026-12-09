@@ -56,12 +56,28 @@
         <summary>支付方式和标签</summary>
         <div class="extra-fields">
           <label>支付方式<select name="payment" id="expense-payment"></select></label>
-          <label>标签<input name="tags" maxlength="135" placeholder="可用逗号分隔" list="tag-suggestions"><datalist id="tag-suggestions"></datalist></label>
+          <label>标签<input name="tags" maxlength="135" placeholder="可用逗号分隔"></label>
+        </div>
+        <div id="expense-tag-actions">
+          <div id="expense-tag-options" class="tag-pills" aria-label="点选常用标签"></div>
+          <button type="button" class="soft" id="save-common-tags">加入常用标签</button>
+          <p id="tag-status" class="muted" role="status"></p>
         </div>
       </details>
       <p class="error" id="expense-error" role="alert" hidden></p>
       <div class="save-row"><button class="primary wide" type="submit">保存</button></div>
       <button class="danger delete" type="button" id="delete-expense" hidden>删除这笔支出</button>
+    </form>
+  </dialog>
+  <dialog id="category-dialog" aria-labelledby="category-form-title">
+    <form id="category-form">
+      <header class="dialog-top"><h2 id="category-form-title">新增分类</h2><button type="button" id="close-category" class="icon-button" aria-label="关闭">×</button></header>
+      <label>分类名称<input name="name" maxlength="12" placeholder="例如 宠物、旅行" required></label>
+      <fieldset class="category-field"><legend>选择图标</legend><div id="category-icons" class="category-options icon-picker"></div></fieldset>
+      <label class="check"><input type="checkbox" name="quick">显示在首页快捷记账</label>
+      <p id="category-error" class="error" role="alert"></p>
+      <div class="save-row"><button class="primary wide" type="submit">保存分类</button></div>
+      <button type="button" class="soft" id="category-remove" hidden>从记账选项移除</button>
     </form>
   </dialog>
 </body>
